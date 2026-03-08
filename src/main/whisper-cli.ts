@@ -173,6 +173,9 @@ class WhisperCLI {
       '-otxt',
       '--output-file', audioPath.replace(/\.[^.]+$/, ''),
       '-t', String(options.threads || 4),
+      '-nt',
+      '-np',
+      '-bo', '1',
     ];
     
     if (options.language) {

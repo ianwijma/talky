@@ -1,11 +1,10 @@
 import { app } from 'electron';
 import { join } from 'path';
-import { writeFileSync, unlinkSync, existsSync, mkdirSync, readFile } from 'fs';
+import { writeFileSync, unlinkSync, existsSync, mkdirSync } from 'fs';
 import { whisperEngine } from './whisper-engine';
-import { modelManager } from './model-manager';
 import { broadcast } from './ipc';
 import { AUDIO_CONFIG, float32ToWav } from '../shared/audio-types';
-import type { WhisperModelSize, RecordingState } from '../shared/types';
+import type { WhisperModelSize } from '../shared/types';
 
 interface AudioBuffer {
   samples: Float32Array[];
@@ -20,13 +19,19 @@ interface TranscriberConfig {
 
 type TranscriberState = 'idle' | 'recording' | 'processing' | 'downloading';
 
+const STREAMING_INTERVAL_MS = 2000;
+const SAMPLE_RATE = 16000;
+
 class StreamingTranscriber {
   private state: TranscriberState = 'idle';
   private audioBuffer: AudioBuffer = { samples: [], totalSamples: 0 };
+  private processedSamples: number = 0;
   private config: TranscriberConfig;
   private tempDir: string;
   private partialTranscription: string = '';
   private showProgressTimer: NodeJS.Timeout | null = null;
+  private streamingTimer: NodeJS.Timeout | null = null;
+  private isTranscribing: boolean = false;
   
   constructor(config: TranscriberConfig) {
     this.config = config;
@@ -52,12 +57,97 @@ class StreamingTranscriber {
       return;
     }
     
+    if (!whisperEngine.isReady()) {
+      console.error('Whisper engine not ready');
+      broadcast('transcription:error', 'Whisper engine not ready. Please wait for model to load.');
+      return;
+    }
+    
     this.state = 'recording';
     this.audioBuffer = { samples: [], totalSamples: 0 };
+    this.processedSamples = 0;
     this.partialTranscription = '';
     
     broadcast('transcription:partial', '');
     console.log('Transcriber ready for audio chunks');
+    
+    this.startStreamingTimer();
+  }
+  
+  private startStreamingTimer() {
+    this.streamingTimer = setInterval(() => {
+      this.processNewAudio();
+    }, STREAMING_INTERVAL_MS);
+  }
+  
+  private async processNewAudio() {
+    if (this.state !== 'recording' || this.isTranscribing) {
+      return;
+    }
+    
+    const unprocessedSamples = this.audioBuffer.totalSamples - this.processedSamples;
+    if (unprocessedSamples < SAMPLE_RATE) {
+      return;
+    }
+    
+    this.isTranscribing = true;
+    
+    try {
+      const result = await this.transcribeChunk();
+      if (result) {
+        this.processedSamples = this.audioBuffer.totalSamples;
+      }
+    } catch (error) {
+      console.error('Streaming transcription error:', error);
+    } finally {
+      this.isTranscribing = false;
+    }
+  }
+  
+  private async transcribeChunk(): Promise<boolean> {
+    const samples = this.mergeSamples();
+    const unprocessedStart = this.processedSamples;
+    const unprocessedEnd = this.audioBuffer.totalSamples;
+    
+    if (unprocessedEnd - unprocessedStart < SAMPLE_RATE) {
+      return false;
+    }
+    
+    const chunkSamples = samples.slice(unprocessedStart, unprocessedEnd);
+    const wavBuffer = float32ToWav(chunkSamples, AUDIO_CONFIG);
+    
+    const timestamp = Date.now();
+    const audioPath = join(this.tempDir, `chunk-${timestamp}.wav`);
+    
+    writeFileSync(audioPath, Buffer.from(wavBuffer));
+    
+    try {
+      const result = await whisperEngine.transcribe(Buffer.from(wavBuffer), audioPath, {
+        model: this.config.model,
+        language: this.config.language,
+        onPartial: (text) => {
+          if (text && text !== this.partialTranscription) {
+            this.partialTranscription = text;
+            broadcast('transcription:partial', text);
+          }
+        },
+      });
+      
+      if (result.text && result.text !== this.partialTranscription) {
+        this.partialTranscription = result.text;
+        broadcast('transcription:partial', result.text);
+      }
+      
+      return true;
+    } finally {
+      if (existsSync(audioPath)) {
+        try {
+          unlinkSync(audioPath);
+        } catch (e) {
+          console.error('Failed to cleanup temp file:', e);
+        }
+      }
+    }
   }
   
   addAudioChunk(samples: Float32Array) {
@@ -78,142 +168,43 @@ class StreamingTranscriber {
       return '';
     }
     
-    try {
-      const modelReady = await this.ensureModelReady();
-      if (!modelReady) {
-        console.error('Failed to prepare model');
-        broadcast('transcription:error', 'Failed to prepare model. Please check your internet connection.');
-        this.state = 'idle';
-        this.audioBuffer = { samples: [], totalSamples: 0 };
-        broadcast('recording:state', 'idle');
-        return '';
-      }
-      
-      this.state = 'processing';
-      broadcast('recording:state', 'processing');
-      
-      const result = await this.processAudio();
-      return result;
-    } catch (error) {
-      console.error('Transcription error:', error);
-      return '';
-    } finally {
-      this.state = 'idle';
-      this.audioBuffer = { samples: [], totalSamples: 0 };
-      this.clearProgressTimer();
+    if (this.streamingTimer) {
+      clearInterval(this.streamingTimer);
+      this.streamingTimer = null;
     }
+    
+    while (this.isTranscribing) {
+      await this.sleep(100);
+    }
+    
+    const finalText = this.partialTranscription;
+    
+    console.log('Final transcription:', finalText);
+    
+    this.state = 'idle';
+    this.audioBuffer = { samples: [], totalSamples: 0 };
+    this.processedSamples = 0;
+    this.partialTranscription = '';
+    this.clearProgressTimer();
+    
+    return finalText;
   }
   
   cancel() {
+    if (this.streamingTimer) {
+      clearInterval(this.streamingTimer);
+      this.streamingTimer = null;
+    }
     whisperEngine.release();
     this.state = 'idle';
     this.audioBuffer = { samples: [], totalSamples: 0 };
+    this.processedSamples = 0;
     this.partialTranscription = '';
     this.clearProgressTimer();
   }
   
-  private async ensureModelReady(): Promise<boolean> {
-    const isDownloaded = await modelManager.isModelDownloaded(this.config.model);
-    
-    if (isDownloaded) {
-      return true;
-    }
-    
-    console.log(`Model ${this.config.model} not found, starting download...`);
-    
-    this.state = 'downloading';
-    broadcast('recording:state', 'downloading');
-    
-    return this.downloadWithRetry();
-  }
-  
-  private async downloadWithRetry(): Promise<boolean> {
-    const maxRetries = 3;
-    const delays = [1000, 2000, 4000];
-    
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      console.log(`Download attempt ${attempt}/${maxRetries}`);
-      
-      const result = await modelManager.downloadModel(this.config.model, (progress) => {
-        broadcast('model:download-progress', {
-          ...progress,
-          model: this.config.model,
-          attempt,
-          maxRetries,
-        });
-      });
-      
-      if (result.success) {
-        console.log('Model downloaded successfully');
-        return true;
-      }
-      
-      console.error(`Download attempt ${attempt} failed:`, result.error);
-      
-      if (attempt < maxRetries) {
-        const delay = delays[attempt - 1];
-        console.log(`Retrying in ${delay}ms...`);
-        await this.sleep(delay);
-      }
-    }
-    
-    console.error(`All ${maxRetries} download attempts failed`);
-    return false;
-  }
-  
   private sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
-  }
-  
-  private async processAudio(): Promise<string> {
-    if (this.audioBuffer.totalSamples === 0) {
-      return '';
-    }
-    
-    const { audioPath, audioBuffer } = await this.saveAudioToTemp();
-    
-    if (!audioPath || !audioBuffer) {
-      return '';
-    }
-    
-    this.showProgressTimer = setTimeout(() => {
-      broadcast('transcription:show-progress', true);
-    }, 5000);
-    
-    try {
-      const result = await whisperEngine.transcribe(audioBuffer, audioPath, {
-        model: this.config.model,
-        language: this.config.language,
-        onProgress: (progress) => {
-          broadcast('transcription:progress', progress);
-        },
-        onPartial: (text) => {
-          this.partialTranscription = text;
-          broadcast('transcription:partial', text);
-        },
-      });
-      
-      return result.text;
-    } finally {
-      this.clearProgressTimer();
-      
-      if (audioPath && existsSync(audioPath)) {
-        try {
-          unlinkSync(audioPath);
-        } catch (e) {
-          console.error('Failed to cleanup temp file:', e);
-        }
-      }
-      
-      const txtPath = audioPath.replace(/\.[^.]+$/, '.txt');
-      if (existsSync(txtPath)) {
-        try {
-          unlinkSync(txtPath);
-        } catch (e) {
-          console.error('Failed to cleanup txt file:', e);
-        }
-      }
-    }
   }
   
   private clearProgressTimer() {
@@ -222,23 +213,6 @@ class StreamingTranscriber {
       this.showProgressTimer = null;
     }
     broadcast('transcription:show-progress', false);
-  }
-  
-  private async saveAudioToTemp(): Promise<{ audioPath: string | null; audioBuffer: Buffer | null }> {
-    try {
-      const mergedSamples = this.mergeSamples();
-      const wavBuffer = float32ToWav(mergedSamples, AUDIO_CONFIG);
-      
-      const timestamp = Date.now();
-      const audioPath = join(this.tempDir, `recording-${timestamp}.wav`);
-      
-      writeFileSync(audioPath, Buffer.from(wavBuffer));
-      
-      return { audioPath, audioBuffer: Buffer.from(wavBuffer) };
-    } catch (error) {
-      console.error('Failed to save audio:', error);
-      return { audioPath: null, audioBuffer: null };
-    }
   }
   
   private mergeSamples(): Float32Array {

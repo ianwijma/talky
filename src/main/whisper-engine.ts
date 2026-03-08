@@ -47,13 +47,13 @@ class WhisperEngine {
       if (loaded) {
         this.preferredEngine = 'native';
         this.modelLoaded = true;
-        console.log('Using native whisper engine');
+        console.log('Using native whisper engine (model kept in memory)');
         return true;
       }
     }
     
     if (whisperCLI.isAvailable()) {
-      console.log('Using CLI whisper engine');
+      console.log('Using CLI whisper engine (model loads each time)');
       this.preferredEngine = 'cli';
       this.modelLoaded = true;
       return true;

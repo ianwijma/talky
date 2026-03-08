@@ -80,19 +80,14 @@ export async function stopRecording(): Promise<string> {
     return '';
   }
   
-  recordingState = 'processing';
-  broadcast('recording:state', 'processing');
   broadcast('recording:stop', null);
-  console.log('Processing audio...');
   
   try {
     const text = await transcriber.stopRecording();
     console.log('Transcription result:', text);
     
     if (hideOverlay) {
-      setTimeout(() => {
-        hideOverlay?.();
-      }, 500);
+      hideOverlay();
     }
     
     if (text) {
@@ -107,10 +102,6 @@ export async function stopRecording(): Promise<string> {
       hideOverlay();
     }
     return '';
-  } finally {
-    recordingState = 'idle';
-    setRecordingState(false);
-    broadcast('recording:state', 'idle');
   }
 }
 

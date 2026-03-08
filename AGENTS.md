@@ -38,6 +38,8 @@ bun run typecheck
 bun run clean
 ```
 
+**Note for Linux:** The native whisper module requires `LD_PRELOAD` for libstdc++. The `scripts/run-dev.sh` wrapper handles this automatically.
+
 ## Package Commands
 
 ```bash

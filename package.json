@@ -6,10 +6,10 @@
   "author": "Ian Wijma",
   "license": "MIT",
   "scripts": {
-    "dev": "bun run build && electron .",
-    "debug": "DEBUG=true electron .",
+    "dev": "./scripts/run-dev.sh",
+    "debug": "DEBUG=true ./scripts/run-dev.sh",
     "build": "bun run build:main && bun run build:preload && bun run build:renderer && bun run copy:html",
-    "build:main": "bun build src/main/index.ts --outdir=dist/main --target=node --format=cjs --external electron --external electron-store --external electron-updater --external robotjs --external active-win",
+    "build:main": "bun build src/main/index.ts --outdir=dist/main --target=node --format=cjs --external electron --external electron-store --external electron-updater --external robotjs --external active-win --external @napi-rs/whisper",
     "build:preload": "bun build src/main/preload.ts --outfile=dist/main/preload.js --target=node --format=cjs --external electron",
     "build:renderer": "bun run build:styles && bun run build:settings && bun run build:overlay",
     "build:settings": "bun build src/renderer/main.tsx --outfile=dist/renderer/settings.js --target=browser --minify",
@@ -24,6 +24,7 @@
     "clean": "rm -rf dist release"
   },
   "dependencies": {
+    "@napi-rs/whisper": "^0.0.4",
     "electron-store": "^8.2.0",
     "electron-updater": "^6.3.9",
     "lucide-react": "^0.468.0",
