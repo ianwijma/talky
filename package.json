@@ -1,0 +1,49 @@
+{
+  "name": "talky",
+  "version": "1.0.0",
+  "description": "Local, privacy-focused speech-to-text application",
+  "main": "dist/main/index.js",
+  "author": "Ian Wijma",
+  "license": "MIT",
+  "scripts": {
+    "dev": "bun run build && electron .",
+    "debug": "DEBUG=true electron .",
+    "build": "bun run build:main && bun run build:preload && bun run build:renderer && bun run copy:html",
+    "build:main": "bun build src/main/index.ts --outdir=dist/main --target=node --format=cjs --external electron --external electron-store --external electron-updater --external robotjs --external active-win",
+    "build:preload": "bun build src/main/preload.ts --outfile=dist/main/preload.js --target=node --format=cjs --external electron",
+    "build:renderer": "bun run build:styles && bun run build:settings && bun run build:overlay",
+    "build:settings": "bun build src/renderer/main.tsx --outfile=dist/renderer/settings.js --target=browser --minify",
+    "build:overlay": "bun build src/renderer/overlay.tsx --outfile=dist/renderer/overlay-app.js --target=browser --minify",
+    "build:styles": "bunx tailwindcss -i src/renderer/styles.css -o dist/renderer/styles.css --minify",
+    "copy:html": "mkdir -p dist/renderer && cp src/renderer/settings.html dist/renderer/ && cp src/renderer/overlay.html dist/renderer/",
+    "start": "electron .",
+    "package": "bun run build && electron-builder",
+    "package:mac": "bun run build && electron-builder --mac",
+    "package:linux": "bun run build && electron-builder --linux",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist release"
+  },
+  "dependencies": {
+    "electron-store": "^8.2.0",
+    "electron-updater": "^6.3.9",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "robotjs": "^0.6.0"
+  },
+  "optionalDependencies": {
+    "active-win": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.14",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "autoprefixer": "^10.4.20",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "electron-rebuild": "^3.2.9",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2"
+  }
+}

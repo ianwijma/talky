@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.local
+*.tsbuildinfo
+
+models/
+*.bin
+*.ggml
+
+native/*/
+!native/.gitkeep

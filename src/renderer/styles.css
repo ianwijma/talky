@@ -1,0 +1,166 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --overlay-bg: rgba(17, 24, 39, 0.95);
+  --title-bar-height: 32px;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.overlay-window {
+  background: transparent;
+  user-select: none;
+}
+
+.privacy-badge {
+  @apply flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full;
+}
+
+.privacy-badge.local {
+  @apply bg-green-500/20 text-green-400;
+}
+
+.privacy-badge.cloud {
+  @apply bg-amber-500/20 text-amber-400;
+}
+
+.btn {
+  @apply px-4 py-2 rounded-lg font-medium transition-colors duration-200;
+}
+
+.btn-primary {
+  @apply bg-primary-500 text-white hover:bg-primary-600 active:bg-primary-700;
+}
+
+.btn-secondary {
+  @apply bg-gray-700 text-gray-200 hover:bg-gray-600 active:bg-gray-500;
+}
+
+.btn-ghost {
+  @apply bg-transparent text-gray-300 hover:bg-gray-700;
+}
+
+.input {
+  @apply w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent;
+}
+
+.select {
+  @apply w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent appearance-none cursor-pointer;
+}
+
+.radio-group {
+  @apply space-y-3;
+}
+
+.radio-option {
+  @apply flex items-start gap-3 p-3 rounded-lg border border-gray-700 cursor-pointer transition-colors hover:border-primary-500;
+}
+
+.radio-option.selected {
+  @apply border-primary-500 bg-primary-500/10;
+}
+
+.radio-input {
+  @apply w-4 h-4 mt-0.5 text-primary-500 bg-gray-800 border-gray-600 focus:ring-primary-500 focus:ring-2;
+}
+
+kbd {
+  @apply px-2 py-1 text-xs font-mono bg-gray-700 border border-gray-600 rounded shadow-sm;
+}
+
+.app-layout {
+  @apply h-screen flex flex-col bg-gray-900 text-white;
+}
+
+.title-bar {
+  @apply h-8 bg-gray-900 flex items-center justify-between px-3 flex-shrink-0;
+  user-select: none;
+  -webkit-app-region: drag;
+  border-bottom: 1px solid rgba(55, 65, 81, 0.5);
+}
+
+.title-bar-text {
+  @apply text-sm text-gray-300 font-medium;
+}
+
+.window-controls {
+  @apply flex items-center;
+  -webkit-app-region: no-drag;
+}
+
+.window-btn {
+  @apply w-11 h-8 flex items-center justify-center transition-colors;
+  @apply text-gray-400;
+}
+
+.window-btn:hover {
+  @apply bg-gray-700 text-white;
+}
+
+.window-btn.close:hover {
+  @apply bg-red-500 text-white;
+}
+
+.traffic-lights {
+  @apply flex items-center gap-2 pl-3;
+  -webkit-app-region: no-drag;
+}
+
+.traffic-light {
+  @apply w-3 h-3 rounded-full border border-black/20;
+  transition: opacity 0.2s;
+}
+
+.traffic-light:hover {
+  opacity: 0.8;
+}
+
+.traffic-light.close {
+  @apply bg-red-500;
+}
+
+.traffic-light.minimize {
+  @apply bg-yellow-500;
+}
+
+.traffic-light.maximize {
+  @apply bg-green-500;
+}
+
+.app-content {
+  @apply flex-1 overflow-auto;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #4b5563;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6b7280;
+}
